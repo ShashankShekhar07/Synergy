@@ -6,7 +6,7 @@ export const getAllSchools = async (req, res) => {
     const { search = "", page = 1, limit = 100 } = req.query;
 
     const pageNum = Math.max(parseInt(page, 10) || 1, 1);
-    const limitNum = Math.max(parseInt(limit, 10) || 10, 1);
+    const limitNum = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 1000);
     const skip = (pageNum - 1) * limitNum;
 
     // Escape regex special chars so "J.H.S" doesn't break the pattern
@@ -24,8 +24,12 @@ export const getAllSchools = async (req, res) => {
         }
       : {};
 
-    const schools = await School.find(filter);
+    const [schools, total] = await Promise.all([
+      School.find(filter).sort({ _id: 1 }).skip(skip).limit(limitNum).lean(),
+      School.countDocuments(filter),
+    ]);
 
+    res.set('X-Total-Count', String(total));
     res.json(schools);
   } catch (error) {
     res.status(500).json({ message: error.message });

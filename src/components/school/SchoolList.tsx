@@ -44,12 +44,10 @@ export function SchoolList({
   }
 
   const itemsPerPage = 10;
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const currentSchools = schools.slice(startIndex, startIndex + itemsPerPage);
 
   return (
     <div className="space-y-4">
-      {currentSchools.map((school) => (
+      {schools.map((school) => (
         <SchoolCard
           key={school.id}
           school={school}

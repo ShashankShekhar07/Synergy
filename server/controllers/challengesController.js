@@ -89,38 +89,37 @@ export const analyzeSchoolData = async (req, res) => {
       qualityScore: school.qualityScore,
     }));
 
-    const prompt = `hi`;
 
-    // const prompt = `
-    //   Analyze this school data and identify challenges in the following format:
-    //   {
-    //     "challenges": [
-    //       {
-    //         "title": "Challenge title",
-    //         "description": "Detailed description",
-    //         "severity": "high|medium|low",
-    //         "status": "open",
-    //         "affectedSchools": number,
-    //         "region": "State or region name"
-    //       }
-    //     ],
-    //     "metrics": {
-    //       "criticalIssues": number,
-    //       "openChallenges": number,
-    //       "resolvedThisMonth": number
-    //     }
-    //   }
+    const prompt = `
+      Analyze this school data and identify challenges in the following format:
+      {
+        "challenges": [
+          {
+            "title": "Challenge title",
+            "description": "Detailed description",
+            "severity": "high|medium|low",
+            "status": "open",
+            "affectedSchools": number,
+            "region": "State or region name"
+          }
+        ],
+        "metrics": {
+          "criticalIssues": number,
+          "openChallenges": number,
+          "resolvedThisMonth": number
+        }
+      }
 
-    //   Consider factors like:
-    //   - Infrastructure gaps
-    //   - Teacher shortages
-    //   - Resource distribution
-    //   - Performance issues
-    //   - Transition status problems
-    //   - Quality score variations
+      Consider factors like:
+      - Infrastructure gaps
+      - Teacher shortages
+      - Resource distribution
+      - Performance issues
+      - Transition status problems
+      - Quality score variations
 
-    //   School data: ${JSON.stringify(schoolData)}
-    // `;
+      School data: ${JSON.stringify(schoolData)}
+    `;
 
 
     const responseText = await generateText(prompt);
