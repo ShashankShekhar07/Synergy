@@ -36,10 +36,13 @@ const app = express();
 app.use(cors({
   origin: ["http://localhost:5173", "https://synergy-sha.netlify.app"],
   methods: ["GET", "POST", "PUT", "DELETE"],
-  credentials: true
+  credentials: true,
+  exposedHeaders: ["X-Total-Count"]
 }));
 
 app.use(express.json());
+
+app.get('/api/health', (req, res) => res.send('ok'));
 
 
 const uri = process.env.MONGODB_URI; 

@@ -174,7 +174,7 @@ export const schoolService = {
           schoolId: school.schoolId,
           schoolUDISECode: school.schoolUDISECode,
         })),
-        total: response.data.length
+        total: Number(response.headers['x-total-count'] ?? response.data.length)
       };
     } catch (error) {
       console.error('Error fetching schools:', error);

@@ -53,8 +53,14 @@ export function useSchoolSearch() {
     error,
     searchTerm,
     filters,
-    setSearchTerm,
-    setFilters,
+    setSearchTerm: (term: string) => {
+      setSearchTerm(term);
+      setCurrentPage(1);
+    },
+    setFilters: (next: SchoolFilters) => {
+      setFilters(next);
+      setCurrentPage(1);
+    },
     totalResults,
     currentPage,
     setCurrentPage
