@@ -1,5 +1,7 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 import { AuthProvider } from './contexts/AuthContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { Header } from './components/Header';
@@ -20,6 +22,7 @@ import { ResourceAllocationPage } from './pages/ResourceAllocationPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SchoolDetailPage } from './pages/SchoolDetailPage';
 import { RegistrationPendingPage } from './pages/RegistrationPending';
+import { MySchoolPage } from './pages/MySchoolPage';
 
 export default function App() {
   return (
@@ -61,11 +64,13 @@ export default function App() {
                 <Route path="/progress" element={<ProgressPage />} />
                 <Route path="/engagement" element={<EngagementPage />} />
                 <Route path="/schools" element={<KnowYourSchoolPage />} />
+                <Route path="/my-school" element={<MySchoolPage />} />
                 <Route path="/school/detail/:id" element={<SchoolDetailPage />} />
                 <Route path="/registration-pending" element={<RegistrationPendingPage/>}/>
                 
               </Routes>
             </main>
+            <ToastContainer position="bottom-right" autoClose={4000} newestOnTop />
           </div>
         </Router>
       </LanguageProvider>

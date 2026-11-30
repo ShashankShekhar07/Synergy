@@ -1,3 +1,5 @@
+import hmac
+import os
 from flask import Flask, request, jsonify
 import pandas as pd
 import numpy as np
@@ -6,19 +8,28 @@ from sklearn.preprocessing import StandardScaler
 import joblib
 from flask_cors import CORS
 from flask import Flask, request, jsonify
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from PIL import Image
-from io import BytesIO
-import easyocr
-import time
-import requests
-from bs4 import BeautifulSoup
+from kys_session import kys
 
 app = Flask(__name__)
 CORS(app)
+app.register_blueprint(kys)
+
+
+@app.before_request
+def require_api_key():
+    # Enforced only when API_KEY is set (production); the Node server sends it.
+    key = os.getenv("API_KEY")
+    if not key or request.path == "/health" or request.method == "OPTIONS":
+        return None
+    if not hmac.compare_digest(request.headers.get("X-API-Key", "").encode(), key.encode()):
+        return jsonify({"error": "Unauthorized"}), 401
+    return None
+
+
+@app.route("/health")
+def health():
+    return "ok"
+
 
 # Load the trained model and scaler
 with open('model.pkl', 'rb') as model_file:
@@ -43,90 +54,6 @@ month_names = [
 #     school_name_span = soup.find('span', class_='pFont14')
 #     school_name = school_name_span.text.strip() if school_name_span else "Unknown"
 #     return school_name
-
-
-@app.route('/fetch-school-data', methods=['POST'])
-def fetch_school_data():
-    """Endpoint to fetch school data based on school ID."""
-    data = request.json
-    school_id = data.get('school_id')
-    print(school_id);
-    if not school_id:
-        return jsonify({"error": "School ID is required."}), 400
-
-    # Set up WebDriver
-    driver = webdriver.Chrome()
-    try:
-        # Open the website
-        driver.get("https://src.udiseplus.gov.in/home")
-        time.sleep(2)
-        # session = requests.Session()
-        # cookies = driver.get_cookies()
-        wait = WebDriverWait(driver, 10)
-        captcha_element = wait.until(EC.presence_of_element_located((By.ID, "captcha")))
-        captcha_text = captcha_element.text.strip()
-        print(123,captcha_text);
-        wait = WebDriverWait(driver, 10)
-        input_fields = driver.find_elements(By.CLASS_NAME, "form-control")
-
-        # UDISE Code field
-        udise_code_field = input_fields[0]
-        udise_code_field.send_keys(school_id);
-
-        # Captcha field
-        captcha_field = input_fields[1]
-        captcha_field.send_keys(captcha_text);
-
-        submit_button = wait.until(EC.element_to_be_clickable((By.CLASS_NAME, "purpleBtn")))
-        submit_button.click();
-        time.sleep(3)
-
-        know_more_href = driver.execute_script("return document.querySelector('.btn.blueBtn').getAttribute('href');")
-        print("Extracted Href:", know_more_href)
-
-
-        # elements = driver.find_elements(By.CLASS_NAME, "btn.redBtn")
-        # if elements:
-        #     print("Element found!")
-        # else:
-        #     print("Element not found!")
-
-        # report_card_button = wait.until(EC.element_to_be_clickable((By.CLASS_NAME, "btn.redBtn")))
-        # report_card_button.click()
-
-        # Wait for the report card page to load
-        # time.sleep(3)
-
-        # # Extract the report card HTML
-        # report_card_html = driver.page_source
-
-        # return jsonify({"school_data": report_card_html})
-        # btn redBtn
-        if know_more_href.startswith("#"):
-            know_more_href = know_more_href[15:]  # Remove '#' from the start
-
-    # Construct the full URL
-        new_url = f"https://kys.udiseplus.gov.in/#/reportcard/{know_more_href}"
-        print("Navigating to:", new_url)
-
-    # Navigate to the extracted URL
-        driver.get(new_url)
-
-        # driver.get(f"https://kys.udiseplus.gov.in/#/reportcard/{int(school_id)}/10")
-        time.sleep(3)  # Adjust sleep time as needed
-
-        # Extract the report card HTML
-        wait = WebDriverWait(driver, 10)
-        report_card_element = wait.until(EC.presence_of_element_located((By.ID, "schoolReportCard")))
-        report_card_html = driver.page_source
-
-        return jsonify({"school_data": report_card_html})
-
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-    finally:
-        driver.quit()
 
 
 # Route for predicting school rating and providing suggestions

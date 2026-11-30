@@ -36,6 +36,18 @@ export const getAllSchools = async (req, res) => {
   }
 };
 
+export const getSchoolByUdise = async (req, res) => {
+  try {
+    const school = await School.findOne({ schoolUDISECode: String(req.params.code).trim() }).lean();
+    if (!school) {
+      return res.status(404).json({ message: 'School not found' });
+    }
+    res.json(school);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 // Get a school by ID
 export const getSchoolById = async (req, res) => {
   try {

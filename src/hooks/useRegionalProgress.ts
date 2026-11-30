@@ -1,6 +1,21 @@
 import { useState, useEffect } from 'react';
 import { regionalProgressService } from '../services/regionalProgressService';
-import { RegionalMetrics, StateComparison, RegionalChallenge, RegionalGoal } from '../types/progress';
+import { AvailableState, RegionalMetrics, StateComparison, RegionalChallenge, RegionalGoal } from '../types/progress';
+
+export function useAvailableStates() {
+  const [states, setStates] = useState<AvailableState[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    regionalProgressService
+      .getAvailableStates()
+      .then(setStates)
+      .catch((err) => console.error('Error fetching available states:', err))
+      .finally(() => setLoading(false));
+  }, []);
+
+  return { states, loading };
+}
 
 export function useRegionalProgress(state: string) {
   const [metrics, setMetrics] = useState<RegionalMetrics | null>(null);

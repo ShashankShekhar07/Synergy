@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Plus } from 'lucide-react';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, Plus } from 'lucide-react';
 import { TrainingCard } from './TrainingCard';
 import { TrainingDetails } from './TrainingDetails';
 import { Training } from '../../../types/support';
@@ -8,11 +9,12 @@ import { useTraining } from '../../../hooks/useTraining';
 import { CreateTrainingModal } from './CreateTrainingModal';
 
 export function TrainingList() {
+  const navigate = useNavigate();
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const { trainings, loading, error, updateTrainingProgress, createTraining } = useTraining();
 
-  const selectedModule = trainings.find((m) => m.id === selectedModuleId);
+  const selectedModule = trainings.find((m) => m._id === selectedModuleId);
 
   const handleProgressUpdate = async (topicId: string, status: TopicStatus) => {
     if (selectedModule) {
@@ -40,6 +42,14 @@ export function TrainingList() {
 
   return (
     <div className="space-y-6">
+      <button
+        onClick={() => navigate('/standardization')}
+        className="flex items-center gap-2 text-indigo-600 hover:text-indigo-800"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Back to Overview
+      </button>
+
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-bold">Training Modules</h2>
         <button
@@ -54,9 +64,9 @@ export function TrainingList() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {trainings.map((module) => (
           <TrainingCard
-            key={module.id}
+            key={module._id}
             training={module}
-            onClick={() => setSelectedModuleId(module.id)}
+            onClick={() => setSelectedModuleId(module._id)}
           />
         ))}
       </div>

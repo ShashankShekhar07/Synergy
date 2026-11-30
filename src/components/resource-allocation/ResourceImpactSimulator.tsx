@@ -189,9 +189,10 @@
 // }
 
 import React, { useState } from 'react';
-import axios from 'axios';
 import { ResponsiveContainer, LineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from 'recharts';
 import { Users, GraduationCap, DollarSign } from 'lucide-react';
+import api from '../../services/api';
+import { apiErrorMessage } from '../../services/resourceRequestService';
 
 export function ResourceImpactSimulator() {
   const [params, setParams] = useState({
@@ -207,32 +208,15 @@ export function ResourceImpactSimulator() {
     timeline: [],
   });
 
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   const handleSimulate = async () => {
+    setRunning(true);
+    setError(null);
     try {
-      // Map resource types to API-required format
-      const resourceTypeMapping: { [key: string]: string } = {
-        infrastructure: '4',
-        teaching: '3',
-        technology: '2',
-        learning: '1',
-      };
+      const response = await api.post('/resource-plans/simulate', params, { timeout: 100000 });
 
-      const requestData = {
-        "Initial Quality Score": 80,
-        "Initial Enrollments": 1000,
-        "Resource Amount (₹)": params.resourceAmount,
-        "Total Months": params.timeframe,
-        "Resource Type": resourceTypeMapping[params.resourceType],
-      };
-
-      console.log('Sending request data:', requestData);
-
-      // Send POST request to the API
-      const response = await axios.post('https://synergy-ml-model.onrender.com/predict', requestData);
-
-      console.log('API response:', response.data);
-
-      // Process API response to match the required result format
       const timelineData = response.data.map((item: any) => ({
         month: item.month,
         enrollment: item['final enrollment'],
@@ -246,9 +230,10 @@ export function ResourceImpactSimulator() {
         costEfficiency: response.data[response.data.length - 1]['resource utilization'].replace('%', ''),
         timeline: timelineData,
       });
-    } catch (error) {
-      console.error('Error during simulation:', error);
-      alert('Failed to fetch simulation results. Please check the console for details.');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Could not run the simulation. Please try again.'));
+    } finally {
+      setRunning(false);
     }
   };
 
@@ -278,6 +263,8 @@ export function ResourceImpactSimulator() {
           </label>
           <input
             type="number"
+            min={1}
+            max={12}
             value={params.timeframe}
             onChange={(e) =>
               setParams({ ...params, timeframe: Number(e.target.value) })
@@ -308,10 +295,13 @@ export function ResourceImpactSimulator() {
       {/* Simulate Button */}
       <button
         onClick={handleSimulate}
-        className="w-full mb-8 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
+        disabled={running}
+        className="w-full mb-8 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 disabled:opacity-60"
       >
-        Run Simulation
+        {running ? 'Running… the first run can take a minute' : 'Run Simulation'}
       </button>
+
+      {error && <div className="mb-6 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
 
       {/* Results Section */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">

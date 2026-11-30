@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { RegionalMetrics, StateComparison, RegionalChallenge, RegionalGoal } from '../types/progress';
+import { AvailableState, RegionalMetrics, StateComparison, RegionalChallenge, RegionalGoal } from '../types/progress';
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_LINK + '/api/regional-progress';
 
@@ -9,6 +9,13 @@ const getAuthToken = () => {
 };
 
 export const regionalProgressService = {
+  async getAvailableStates(): Promise<AvailableState[]> {
+    const response = await axios.get(`${API_BASE_URL}/states`, {
+      headers: { Authorization: `Bearer ${getAuthToken()}` },
+    });
+    return response.data;
+  },
+
   async getRegionalMetrics(state: string): Promise<RegionalMetrics> {
     try {
       const token = getAuthToken();

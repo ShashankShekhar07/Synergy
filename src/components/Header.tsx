@@ -34,9 +34,15 @@ export function Header() {
         {/* Navigation Links */}
         <div className="flex items-center">
           <nav className="flex gap-4">
-            <Link to="/schools" className={isActive('/schools')}>
-              {t('nav.schools')}
-            </Link>
+            {user?.role === 'SCHOOL_ADMIN' ? (
+              <Link to="/my-school" className={isActive('/my-school')}>
+                {t('nav.mySchool')}
+              </Link>
+            ) : (
+              <Link to="/schools" className={isActive('/schools')}>
+                {t('nav.schools')}
+              </Link>
+            )}
             {/* <Link to="/analysis" className={isActive('/analysis')}>
               {t('nav.analysis')}
             </Link> */}

@@ -1,6 +1,7 @@
 import express from 'express';
 import { auth } from '../middleware/auth.js';
 import {
+  getAvailableStates,
   getRegionalMetrics,
   getStateComparison,
   getRegionalChallenges,
@@ -11,6 +12,7 @@ import {
 
 const router = express.Router();
 
+router.get('/states', auth, getAvailableStates);
 router.get('/metrics/:state', auth, getRegionalMetrics);
 router.get('/comparison', auth, getStateComparison);
 router.get('/challenges/:state', auth, getRegionalChallenges);

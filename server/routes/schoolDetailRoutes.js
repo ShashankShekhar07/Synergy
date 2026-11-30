@@ -8,10 +8,15 @@ import {
   createSchoolDetail,
   getAllSchools,
   getSchoolDetail,
-  searchSchoolBySchoolID
+  refreshAnalysisCaptcha,
+  searchSchoolBySchoolID,
+  startSchoolAnalysis
 } from '../controllers/schoolDetailController.js';
 
 const router = express.Router();
+
+router.post('/analysis/start', auth, startSchoolAnalysis);
+router.post('/analysis/captcha', auth, refreshAnalysisCaptcha);
 
 
 router.get('/all', getAllSchools);

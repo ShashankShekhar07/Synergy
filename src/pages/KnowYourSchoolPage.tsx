@@ -251,7 +251,7 @@ console.log(schools);
                       onViewDetails={toggleVisualization}
                     />
                   ) : (
-                    <SchoolMap schools={schools} loading={loading} />
+                    <SchoolMap searchTerm={searchTerm} />
                   )}
                 </motion.div>
               )}

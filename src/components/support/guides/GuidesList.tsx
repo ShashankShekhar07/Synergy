@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, PlusCircle } from 'lucide-react';
 import { GuideDetails } from './GuideDetails';
 import { Guide } from '../../../types/support';
@@ -6,6 +7,7 @@ import { guideService } from '../../../services/guideService';
 import { LoadingSpinner } from '../../common/LoadingSpinner';
 
 export function GuidesList() {
+  const navigate = useNavigate();
   const [selectedGuideId, setSelectedGuideId] = useState<string | null>(null);
   const [guides, setGuides] = useState<Guide[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,7 +61,7 @@ export function GuidesList() {
   const handleDeleteGuide = async (guideId: string) => {
     try {
       await guideService.deleteGuide(guideId);
-      setGuides(guides.filter((guide) => guide.id !== guideId));
+      setGuides(guides.filter((guide) => guide._id !== guideId));
       setSelectedGuideId(null);
     } catch (err) {
       setError('Failed to delete guide');
@@ -70,7 +72,7 @@ export function GuidesList() {
   const handleUpdateGuide = async (updatedGuide: Guide) => {
     try {
       const result = await guideService.updateGuide(updatedGuide._id, updatedGuide);
-      setGuides(guides.map((g) => (g.id === result.id ? result : g)));
+      setGuides(guides.map((g) => (g._id === result._id ? result : g)));
     } catch (err) {
       setError('Failed to update guide');
       console.error(err);
@@ -79,7 +81,7 @@ export function GuidesList() {
 
   if (loading) return <LoadingSpinner />;
 
-  const selectedGuide = guides.find((g) => g.id === selectedGuideId);
+  const selectedGuide = guides.find((g) => g._id === selectedGuideId);
 
   if (selectedGuide) {
     return (
@@ -94,7 +96,10 @@ export function GuidesList() {
 
   return (
     <div className="space-y-6">
-      <button className="flex items-center gap-2 text-indigo-600 hover:text-indigo-800">
+      <button
+        onClick={() => navigate('/standardization')}
+        className="flex items-center gap-2 text-indigo-600 hover:text-indigo-800"
+      >
         <ArrowLeft className="h-4 w-4" />
         Back to Overview
       </button>
@@ -108,8 +113,8 @@ export function GuidesList() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {guides.map((guide) => (
           <button
-            key={guide.id}
-            onClick={() => setSelectedGuideId(guide.id)}
+            key={guide._id}
+            onClick={() => setSelectedGuideId(guide._id)}
             className="bg-white p-6 rounded-lg shadow-md hover:shadow-lg transition-all text-left"
           >
             <div className="flex items-center justify-between mb-4">

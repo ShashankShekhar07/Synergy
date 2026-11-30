@@ -2,6 +2,30 @@ import School from '../models/School.js';
 import RegionalGoal from '../models/RegionalProgress.js';
 import { generateText } from '../services/gemini.js';
 
+// State names are stored with mixed casing ("Uttar Pradesh" / "UTTAR PRADESH").
+const byState = (state) => ({
+  state: new RegExp(`^\\s*${String(state).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i'),
+});
+
+const toTitleCase = (value) =>
+  value.toLowerCase().replace(/\b([a-z])/g, (letter) => letter.toUpperCase());
+
+const percent = (part, total) => (total ? Math.round((part / total) * 100) : 0);
+
+// States that have at least one school, most schools first
+export const getAvailableStates = async (req, res) => {
+  try {
+    const rows = await School.aggregate([
+      { $match: { state: { $type: 'string', $ne: '' } } },
+      { $group: { _id: { $toUpper: { $trim: { input: '$state' } } }, schools: { $sum: 1 } } },
+      { $sort: { schools: -1, _id: 1 } },
+    ]);
+    res.json(rows.map((row) => ({ name: toTitleCase(row._id), schools: row.schools })));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 // Get regional metrics for a specific state
 export const getRegionalMetrics = async (req, res) => {
   try {
@@ -9,8 +33,7 @@ export const getRegionalMetrics = async (req, res) => {
     const currentDate = new Date();
     const lastMonth = new Date(currentDate.setMonth(currentDate.getMonth() - 1));
 
-    // Get all schools for the state
-    const schools = await School.find({ state });
+    const schools = await School.find(byState(state));
     
     // Calculate current metrics
     const currentMetrics = calculateRegionalMetrics(schools);
@@ -51,15 +74,17 @@ export const getStateComparison = async (req, res) => {
     const stateData = [];
 
     for (const state of states) {
-      const schools = await School.find({ state });
+      const schools = await School.find(byState(state), 'transitionStatus').lean();
       const total = schools.length;
       const completed = schools.filter(s => s.transitionStatus === 'completed').length;
       const inProgress = schools.filter(s => s.transitionStatus === 'in-progress').length;
 
       stateData.push({
         name: state,
-        completed: Math.round((completed / total) * 100),
-        inProgress: Math.round((inProgress / total) * 100)
+        schools: total,
+        completed: percent(completed, total),
+        inProgress: percent(inProgress, total),
+        pending: percent(total - completed - inProgress, total)
       });
     }
 
@@ -73,7 +98,7 @@ export const getStateComparison = async (req, res) => {
 export const getRegionalChallenges = async (req, res) => {
   try {
     const { state } = req.params;
-    const schools = await School.find({ state });
+    const schools = await School.find(byState(state));
 
     // Use Gemini to analyze challenges
     const challenges = await analyzeRegionalChallenges(schools);
@@ -87,7 +112,7 @@ export const getRegionalChallenges = async (req, res) => {
 export const getRegionalGoals = async (req, res) => {
   try {
     const { state } = req.params;
-    const goals = await RegionalGoal.find({ state }).sort({ deadline: 1 });
+    const goals = await RegionalGoal.find(byState(state)).sort({ deadline: 1 });
     res.json(goals);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -132,6 +157,9 @@ export const updateGoalProgress = async (req, res) => {
 // Helper functions
 function calculateRegionalMetrics(schools) {
   const total = schools.length;
+  if (total === 0) {
+    return { transitionedPercentage: 0, resourceUtilization: 0, teacherAllocation: 0, completionRate: 0 };
+  }
   const transitioned = schools.filter(s => s.transitionStatus === 'completed').length;
   
   // Calculate resource utilization based on facilities and student-teacher ratio

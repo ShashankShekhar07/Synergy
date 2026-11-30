@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
+import { eventsHandler } from './services/events.js';
 
 import authRoutes from './routes/authRoutes.js';
 import surveyRoutes from './routes/surveyRoutes.js';
@@ -35,7 +36,7 @@ const app = express();
 // Middleware
 app.use(cors({
   origin: ["http://localhost:5173", "https://synergy-sha.netlify.app"],
-  methods: ["GET", "POST", "PUT", "DELETE"],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
   credentials: true,
   exposedHeaders: ["X-Total-Count"]
 }));
@@ -43,6 +44,7 @@ app.use(cors({
 app.use(express.json());
 
 app.get('/api/health', (req, res) => res.send('ok'));
+app.get('/api/events', eventsHandler);
 
 
 const uri = process.env.MONGODB_URI; 

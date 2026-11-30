@@ -137,7 +137,7 @@ export function PublicResourceDashboard() {
   }, []);
 
   return (
-    <div className="bg-white rounded-lg shadow-md p-6">
+    <div>
       <div className="flex items-center justify-between mb-6">
         <div>
           <h2 className="text-xl font-semibold">Public Resource Dashboard</h2>
