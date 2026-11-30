@@ -1,244 +1,187 @@
-// src/components/resource-allocation/ResourceMatchingSystem.tsx
-
-import React, { useState } from 'react';
-import axios from 'axios';
-import {
-  ArrowRight,
-  School,
-  Package,
-  Share2,
-  CheckCircle,
-  MapPin,
-  Search,
-  Loader2,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { toast } from 'react-toastify';
+import { CheckCircle2, Loader2, MapPin, RefreshCw, School, Send, Share2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useMySchool } from '../../hooks/useMySchool';
+import { apiErrorMessage, resourceRequestService, SchoolMatch } from '../../services/resourceRequestService';
+import { EmptyState, PickedSchool, SchoolPicker, SectionHeader } from './shared';
 
-interface SchoolMatch {
-  schoolId: string;
-  schoolName: string;
-  matchScore: number;
-  potentialResources: string[];
-  reasonForMatch: string;
-  location: {
-    state: string;
-    district: string;
-  };
-}
-
-interface School {
-  schoolID: string;
-  schoolName: string;
+function ScoreRing({ score }: { score: number }) {
+  const radius = 22;
+  const circumference = 2 * Math.PI * radius;
+  const color = score >= 70 ? '#059669' : score >= 45 ? '#d97706' : '#6b7280';
+  return (
+    <div className="relative h-14 w-14 flex-shrink-0">
+      <svg viewBox="0 0 56 56" className="h-14 w-14 -rotate-90">
+        <circle cx="28" cy="28" r={radius} fill="none" stroke="#e5e7eb" strokeWidth="5" />
+        <circle
+          cx="28"
+          cy="28"
+          r={radius}
+          fill="none"
+          stroke={color}
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - score / 100)}
+        />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center text-sm font-bold text-gray-900">{score}</span>
+    </div>
+  );
 }
 
 export function ResourceMatchingSystem() {
-  const [schoolSearchTerm, setSchoolSearchTerm] = useState('');
-  const [selectedSchoolId, setSelectedSchoolId] = useState<string>('');
-  const [schools, setSchools] = useState<School[]>([]);
+  const { user } = useAuth();
+  const isSchoolAdmin = user?.role === 'SCHOOL_ADMIN';
+  const mySchool = useMySchool();
+  const [picked, setPicked] = useState<PickedSchool | null>(null);
   const [matches, setMatches] = useState<SchoolMatch[]>([]);
   const [loading, setLoading] = useState(false);
-  const [searching, setSearching] = useState(false);
-  const {user} = useAuth();
-  const searchSchools = async (schoolId: string) => {
-    if (!schoolId) return;
-    setSearching(true);
-    try {
-      const response = await axios.get(`${import.meta.env.VITE_BACKEND_LINK}/api/school/details/search/${schoolId}`);
-      console.log(response.data);
-      setSchools(response.data);
-    } catch (error) {
-      console.error('Error searching schools:', error);
-    } finally {
-      setSearching(false);
-    }
-  };
+  const [searched, setSearched] = useState(false);
+  const [requested, setRequested] = useState<Set<string>>(new Set());
+  const [sending, setSending] = useState<string | null>(null);
 
-  const findMatches = async (schoolId: string) => {
+  const udise = isSchoolAdmin ? mySchool.udise : picked?.udise ?? null;
+  const schoolName = isSchoolAdmin ? mySchool.name : picked?.name;
+
+  const findMatches = useCallback(async () => {
+    if (!udise) return;
     setLoading(true);
     try {
-      const response = await axios.get(`${import.meta.env.VITE_BACKEND_LINK}/api/resource-plans/matches/${schoolId}`);
-      setMatches(response.data);
-      setSchools([]); // Clear school search results
-      setSchoolSearchTerm(''); // Clear search term
+      setMatches(await resourceRequestService.findMatches(udise));
     } catch (error) {
-      console.error('Error finding matches:', error);
+      setMatches([]);
+      toast.error(apiErrorMessage(error, 'Could not find matches.'));
     } finally {
+      setSearched(true);
       setLoading(false);
     }
-  };
+  }, [udise]);
 
-  const handleSchoolSelect = (schoolId: string) => {
-    setSelectedSchoolId(schoolId);
-    findMatches(schoolId);
-  };
+  useEffect(() => {
+    setMatches([]);
+    setSearched(false);
+    setRequested(new Set());
+    if (udise) findMatches();
+  }, [udise, findMatches]);
 
-  const initiateResourceRequest = async (matchedSchoolId: string, matchScore: any ) => {
+  const requestSharing = async (match: SchoolMatch) => {
+    setSending(match.schoolId);
     try {
-      await axios.post(import.meta.env.VITE_BACKEND_LINK + '/api/resource-plans/matches', {
-        requestingSchoolId: selectedSchoolId,
-        matchedSchoolId,
-        status: 'pending',
-        matchScore: matchScore,
+      await resourceRequestService.requestMatch({
+        requestingSchoolId: isSchoolAdmin ? undefined : udise ?? undefined,
+        matchedSchoolId: match.schoolId,
+        resources: match.potentialResources,
+        matchScore: match.matchScore,
       });
-      // You could add a success message or update the UI here
+      setRequested((prev) => new Set(prev).add(match.schoolId));
+      toast.success(`Sharing request with ${match.schoolName} sent for approval.`);
     } catch (error) {
-      console.error('Error initiating resource request:', error);
+      toast.error(apiErrorMessage(error, 'Could not send the sharing request.'));
+    } finally {
+      setSending(null);
     }
   };
-
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-semibold">
-            Intelligent Resource Matching
-          </h2>
-          <p className="text-gray-600">
-            Find the best resource sharing opportunities for your school
+      <SectionHeader
+        title="Intelligent Resource Matching"
+        description="Schools nearby that have what your school is missing — ranked by how well they complement you, how close they are, and how similar in size."
+        actions={
+          udise && (
+            <button
+              onClick={findMatches}
+              disabled={loading}
+              className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
+            </button>
+          )
+        }
+      />
+
+      <div className="rounded-xl border border-gray-100 bg-gray-50 p-4">
+        {isSchoolAdmin ? (
+          <p className="flex items-center gap-2 text-sm text-gray-700">
+            <School className="h-4 w-4 text-indigo-600" />
+            Matching for <strong>{mySchool.loading ? 'your school…' : schoolName ?? 'your school'}</strong>
+            {udise && <span className="text-gray-500">· UDISE {udise}</span>}
           </p>
-        </div>
-      </div>
-
-      {/* School Search */}
-      <div className="bg-white rounded-lg p-6 shadow-md">
-        <div className="max-w-xl mx-auto">
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Select Your School
-          </label>
-          <div className="relative">
-            <input
-              type="text"
-              value={schoolSearchTerm}
-              onChange={(e) => {
-                setSchoolSearchTerm(e.target.value);
-                searchSchools(e.target.value);
-              }}
-              className="w-full px-4 py-3 border rounded-lg pr-10 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-              placeholder="Enter school name or ID..."
-            />
-            {searching ? (
-              <Loader2 className="absolute right-3 top-3.5 h-5 w-5 text-gray-400 animate-spin" />
-            ) : (
-              <Search className="absolute right-3 top-3.5 h-5 w-5 text-gray-400" />
-            )}
+        ) : (
+          <div className="max-w-xl">
+            <p className="mb-2 text-sm font-medium text-gray-700">Find matches for a school</p>
+            <SchoolPicker value={picked} onChange={setPicked} />
           </div>
-          {/* <div className="relative">
-            <input
-              type="text"
-              value={
-                user?.schoolId
-                  ? '******' + user.schoolId.toString().slice(-5)
-                  : schoolSearchTerm
-              }
-              onChange={(e) => {
-                setSchoolSearchTerm(e.target.value);
-                searchSchools(e.target.value);
-              }}
-              className="w-full px-4 py-3 border rounded-lg pr-10 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-              placeholder="Enter school name or ID..."
-            />
-          </div> */}
-
-          {schools.length > 0 && (
-            <div className="mt-2 border rounded-lg shadow-sm max-h-60 overflow-y-auto">
-              {schools.map((school) => (
-                <button
-                  key={school.schoolID}
-                  onClick={() => handleSchoolSelect(school.schoolID)}
-                  className="w-full px-4 py-3 text-left hover:bg-gray-50 flex items-center justify-between"
-                >
-                  <div>
-                    <span className="font-medium">{school.schoolName}</span>
-                    <span className="text-sm text-gray-500 ml-2">
-                      ({school.schoolID})
-                    </span>
-                  </div>
-                  <ArrowRight className="h-4 w-4 text-gray-400" />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
-      {/* Matches Display */}
       {loading ? (
         <div className="flex justify-center py-12">
-          <Loader2 className="h-8 w-8 text-indigo-600 animate-spin" />
+          <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
         </div>
+      ) : !udise ? (
+        <EmptyState
+          icon={Share2}
+          title={isSchoolAdmin ? 'Your account isn’t linked to a school' : 'Choose a school to see its matches'}
+          description={isSchoolAdmin ? 'Ask a super admin to link your account to your school’s UDISE code.' : undefined}
+        />
+      ) : searched && matches.length === 0 ? (
+        <EmptyState
+          icon={Share2}
+          title="No matches right now"
+          description="No other school currently has facilities or surplus resources that complement this school."
+        />
       ) : (
-        matches.length > 0 && (
-          <div className="space-y-4">
-            {matches.map((match) => (
-              <div
-                key={match.schoolId}
-                className="bg-white rounded-lg p-6 shadow-md"
-              >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="flex items-center gap-2 mb-2">
-                      <School className="h-5 w-5 text-indigo-600" />
-                      <h3 className="font-medium">{match.schoolName}</h3>
-                      <span
-                        className={`px-3 py-1 rounded-full text-sm ${
-                          match.matchScore >= 70
-                            ? 'bg-green-100 text-green-800'
-                            : match.matchScore >= 40
-                            ? 'bg-yellow-100 text-yellow-800'
-                            : 'bg-red-100 text-red-800'
-                        }`}
-                      >
-                        {match.matchScore}% Match
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4 text-sm text-gray-600 mb-4">
-                      <div className="flex items-center gap-1">
-                        <MapPin className="h-4 w-4" />
-                        <span>
-                          {match.location.district}, {match.location.state}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mb-4">
-                      <h4 className="text-sm font-medium text-gray-700 mb-2">
-                        Available Resources:
-                      </h4>
-                      <div className="flex flex-wrap gap-2">
-                        {match.potentialResources.map((resource) => (
-                          <span
-                            key={resource}
-                            className="px-3 py-1 bg-indigo-50 text-indigo-600 rounded-full text-sm"
-                          >
-                            {resource}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <p className="text-sm text-gray-600">{match.reasonForMatch}</p>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {matches.map((match) => {
+            const done = requested.has(match.schoolId);
+            return (
+              <div key={match.schoolId} className="flex flex-col rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
+                <div className="flex items-start gap-4">
+                  <ScoreRing score={match.matchScore} />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-semibold leading-snug text-gray-900">{match.schoolName}</h3>
+                    <p className="mt-1 flex items-center gap-1 text-sm text-gray-600">
+                      <MapPin className="h-3.5 w-3.5" /> {match.location.district}, {match.location.state}
+                    </p>
                   </div>
-
-                  
+                </div>
+                <p className="mt-3 text-sm text-gray-600">{match.reasonForMatch}</p>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {match.potentialResources.map((resource) => (
+                    <span key={resource} className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
+                      {resource}
+                    </span>
+                  ))}
+                </div>
+                <div className="mt-4 flex justify-end border-t pt-4">
+                  <button
+                    onClick={() => requestSharing(match)}
+                    disabled={done || sending === match.schoolId}
+                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium ${
+                      done ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50'
+                    }`}
+                  >
+                    {done ? (
+                      <>
+                        <CheckCircle2 className="h-4 w-4" /> Request sent
+                      </>
+                    ) : sending === match.schoolId ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" /> Sending…
+                      </>
+                    ) : (
+                      <>
+                        <Send className="h-4 w-4" /> Request to share
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
-            ))}
-          </div>
-        )
-      )}
-
-      {matches.length === 0 && selectedSchoolId && !loading && (
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6 text-center">
-          <Share2 className="h-8 w-8 text-yellow-600 mx-auto mb-2" />
-          <h3 className="text-lg font-medium text-yellow-800 mb-1">
-            No Matches Found
-          </h3>
-          <p className="text-sm text-yellow-600">
-            We couldn't find any resource matching opportunities for your school at
-            this time.
-          </p>
+            );
+          })}
         </div>
       )}
     </div>

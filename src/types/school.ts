@@ -31,6 +31,7 @@ export interface School {
     lat: number;
     lng: number;
   };
+  schoolUDISECode?: string;
 }
 
 export interface SchoolFilters {

@@ -4,22 +4,71 @@ import SchoolDetail from '../models/SchoolDetail.js';
 import axios from 'axios';
 import School from '../models/School.js';
 import { generateText } from '../services/gemini.js';
+import { geocodeSchool } from '../services/geocode.js';
+import { flaskPost, flaskUrl } from '../services/flask.js';
 
+const flaskError = (error, fallback) => {
+  if (axios.isAxiosError(error) && error.response) {
+    return { status: error.response.status, body: { message: error.response.data?.error || fallback, ...pickRetry(error.response.data) } };
+  }
+  return { status: 503, body: { message: 'The school analysis service is unavailable right now. Please try again later.' } };
+};
+const pickRetry = (data) => (data?.retry ? { retry: true, captchaImage: data.captcha_image } : {});
+
+// Step 1: open the UDISE+ search page and return its CAPTCHA for the user to answer.
+export const startSchoolAnalysis = async (req, res) => {
+  try {
+    const schoolID = String(req.body.schoolID ?? '').trim();
+    if (!/^\d{11}$/.test(schoolID)) {
+      return res.status(400).json({ message: 'Enter a valid 11-digit UDISE code.' });
+    }
+    if (await SchoolDetail.exists({ schoolID })) {
+      return res.status(409).json({ message: 'This school has already been analyzed.' });
+    }
+    const { data } = await flaskPost('/kys/session', { school_id: schoolID }, 60000);
+    res.json({ sessionId: data.session_id, captchaImage: data.captcha_image, expiresIn: data.expires_in });
+  } catch (error) {
+    const { status, body } = flaskError(error, 'Could not open the UDISE+ page.');
+    res.status(status).json(body);
+  }
+};
+
+export const refreshAnalysisCaptcha = async (req, res) => {
+  try {
+    const { data } = await flaskPost('/kys/captcha', { session_id: req.body.sessionId });
+    res.json({ captchaImage: data.captcha_image });
+  } catch (error) {
+    const { status, body } = flaskError(error, 'Could not load a new CAPTCHA.');
+    res.status(status).json(body);
+  }
+};
+
+// Step 2: submit the user's CAPTCHA answer, fetch the report card and analyze it.
 export const createSchoolDetail = async (req, res) => {
   try {
-    const { schoolID } = req.body;
-    console.log('Request body:', schoolID);
+    const schoolID = String(req.body.schoolID ?? '').trim();
+    const sessionId = String(req.body.sessionId ?? '').trim();
+    const captcha = String(req.body.captcha ?? '').trim();
+    if (!/^\d{11}$/.test(schoolID)) {
+      return res.status(400).json({ message: 'Enter a valid 11-digit UDISE code.' });
+    }
+    if (!sessionId || !captcha) {
+      return res.status(400).json({ message: 'Start the analysis and enter the CAPTCHA shown to continue.' });
+    }
+    const existing = await SchoolDetail.findOne({ schoolID }, '_id').lean();
+    if (existing) {
+      return res.status(409).json({ message: 'This school has already been analyzed.' });
+    }
 
-    const dataUrl = 'http://127.0.0.1:5000/fetch-school-data';
-    const sending = {
-      school_id: schoolID,
-    };
+    let response;
+    try {
+      response = await flaskPost('/kys/submit', { session_id: sessionId, captcha }, 120000);
+    } catch (error) {
+      const { status, body } = flaskError(error, 'Could not fetch the report card.');
+      return res.status(status).json(body);
+    }
 
-    const response = await axios.post(dataUrl, sending);
-    //if error response or reponse time more than 30 sec abort and send return erro message
-    
-    const schoolData = response.data;
-    console.log('schoolData',schoolData);
+    const schoolData = { school_data: response.data.school_data };
 
     const prompt = `
     STRICT DATA EXTRACTION AND GENERATION INSTRUCTIONS:
@@ -389,7 +438,6 @@ export const createSchoolDetail = async (req, res) => {
     // console.log(cleanedResponse);
 
 
-    const apiUrl = 'http://localhost:5000/predict_school_rating';
     
 
     // Replace with your Flask API URL
@@ -460,7 +508,7 @@ export const createSchoolDetail = async (req, res) => {
       'Total Classrooms': cleanedResponse.resourceDistribution[0].classrooms.current,
     };
 
-    const flaskResponse = await axios.post(apiUrl, dataToSend);
+    const flaskResponse = await flaskPost('/predict_school_rating', dataToSend);
     const { predicted_rating, suggestions } = flaskResponse.data;
 
     // Add the predicted rating to the request body
@@ -469,7 +517,13 @@ export const createSchoolDetail = async (req, res) => {
     console.log('Predicted rating:', predicted_rating);
 
     console.log(cleanedResponse);
-    
+
+    const location = await geocodeSchool(cleanedResponse);
+    if (location) {
+      cleanedResponse.latitude = location.lat;
+      cleanedResponse.longitude = location.lng;
+    }
+
     const newSchoolDetail = new SchoolDetail({ schoolID: cleanedResponse.schoolID, ...cleanedResponse });
     const savedSchool = await newSchoolDetail.save();
 
@@ -539,6 +593,17 @@ export const createSchoolDetail = async (req, res) => {
 
     if (error.response && error.response.data) {
       console.error('Error from Flask API:', error.response.data);
+    }
+
+    const flaskUnavailable =
+      axios.isAxiosError(error) &&
+      String(error.config?.url ?? '').startsWith(flaskUrl()) &&
+      (!error.response || error.code === 'ECONNABORTED' || error.response.status >= 500);
+    if (flaskUnavailable) {
+      console.error('School analysis service unavailable:', error.message);
+      return res.status(503).json({
+        message: 'The school analysis service is unavailable right now. Please try again later.',
+      });
     }
 
     console.error('Error adding school details:', error.message);

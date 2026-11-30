@@ -1,6 +1,8 @@
 import School from '../models/School.js';
 import SchoolProgress from '../models/SchoolProgress.js';
 import { generateText } from '../services/gemini.js';
+import { ResourceRequest } from '../models/resource-allocation/resourcerequest.model.js';
+import { EmergencyRequest } from '../models/resource-allocation/emergencyRequest.model.js';
 // Import mongoose instead of requiring it
 import mongoose from 'mongoose';
 
@@ -15,10 +17,9 @@ export const getSchoolProgress = async (req, res) => {
     }
 
     let progress = await SchoolProgress.findOne({ schoolId });
+    const metrics = await calculateMetrics(school);
 
-    // If no progress record exists, create one
     if (!progress) {
-      const metrics = await calculateMetrics(school);
       const recommendations = await generateRecommendations(school);
       const milestones = await generateMilestones(recommendations);
 
@@ -28,6 +29,10 @@ export const getSchoolProgress = async (req, res) => {
         recommendations,
         milestones,
       });
+    } else {
+      progress.metrics = metrics;
+      progress.lastUpdated = new Date();
+      await progress.save();
     }
 
     res.json(progress);
@@ -40,7 +45,11 @@ export const getSchoolProgress = async (req, res) => {
 export const updateMilestone = async (req, res) => {
   try {
     const { schoolId, milestoneId } = req.params;
-    const updateData = req.body;
+    const { status } = req.body;
+
+    if (!['completed', 'in-progress', 'upcoming'].includes(status)) {
+      return res.status(400).json({ message: 'Invalid milestone status' });
+    }
 
     const progress = await SchoolProgress.findOneAndUpdate(
       {
@@ -49,10 +58,9 @@ export const updateMilestone = async (req, res) => {
       },
       {
         $set: {
-          'milestones.$': {
-            ...updateData,
-            updatedAt: new Date(),
-          },
+          'milestones.$.status': status,
+          'milestones.$.completedAt': status === 'completed' ? new Date() : null,
+          'milestones.$.updatedAt': new Date(),
         },
       },
       { new: true }
@@ -129,36 +137,33 @@ async function calculateMetrics(school) {
   };
 }
 
+const FACILITY_WEIGHTS = {
+  'Drinking Water': 20,
+  Electricity: 20,
+  Library: 15,
+  'Computer Lab': 15,
+  Playground: 10,
+  'Science Lab': 10,
+  'Smart Classroom': 10,
+};
+const TOTAL_FACILITY_WEIGHT = Object.values(FACILITY_WEIGHTS).reduce((a, b) => a + b, 0);
+
 function calculateInfrastructureScore(schoolData) {
-  const facilityWeights = {
-    Library: 15,
-    'Computer Lab': 15,
-    'Science Lab': 15,
-    Playground: 10,
-    'Sports Complex': 15,
-    Auditorium: 10,
-    'Smart Classroom': 20,
-  };
-
-  let score = 0;
-  let totalWeight = 0;
-
-  schoolData.facilities.forEach((facility) => {
-    if (facilityWeights[facility]) {
-      score += facilityWeights[facility];
-      totalWeight += facilityWeights[facility];
-    }
-  });
-
-  return totalWeight > 0 ? (score / totalWeight) * 100 : 0;
+  const owned = new Set(schoolData.facilities ?? []);
+  const score = Object.entries(FACILITY_WEIGHTS).reduce(
+    (sum, [facility, weight]) => sum + (owned.has(facility) ? weight : 0),
+    0
+  );
+  return (score / TOTAL_FACILITY_WEIGHT) * 100;
 }
 
+// RTE norm: at most 30 pupils per teacher
 function calculateStaffTrainingScore(schoolData) {
-  const studentTeacherRatio = schoolData.studentCount / schoolData.teacherCount;
-  const idealRatio = 30; // Example ideal ratio
-  const ratioScore = Math.min(100, (idealRatio / studentTeacherRatio) * 100);
-
-  return ratioScore;
+  const students = Number(schoolData.studentCount) || 0;
+  const teachers = Number(schoolData.teacherCount) || 0;
+  if (students === 0) return teachers > 0 ? 100 : 0;
+  if (teachers === 0) return 0;
+  return Math.min(100, (30 / (students / teachers)) * 100);
 }
 
 function calculateComplianceScore(schoolData) {
@@ -309,105 +314,90 @@ async function generateMilestones(recommendations) {
 export const getRecentActivity = async (req, res) => {
   try {
     const { schoolId } = req.params;
-    console.log('Processing request for schoolId:', schoolId);
-
-    if (!schoolId || typeof schoolId !== 'string') {
+    if (!mongoose.isValidObjectId(schoolId)) {
       return res.status(400).json({ error: 'Invalid school ID format' });
     }
 
-    const school = await School.findById(schoolId);
+    const school = await School.findById(schoolId).lean();
     if (!school) {
       return res.status(404).json({ error: 'School not found' });
     }
 
-    console.log('School history:', school.history);
+    const [progress, requests, emergencies] = await Promise.all([
+      SchoolProgress.findOne({ schoolId }).lean(),
+      ResourceRequest.find({ schoolUdiseCode: school.schoolUDISECode }).sort({ createdAt: -1 }).limit(10).lean(),
+      EmergencyRequest.find({ schoolUdiseCode: school.schoolUDISECode }).sort({ createdAt: -1 }).limit(5).lean(),
+    ]);
 
-    // Add retry logic
-    const maxRetries = 3;
-    let activities = [];
-    let lastError = null;
+    const requestStatus = { pending: 'pending', approved: 'in-progress', completed: 'completed', rejected: 'completed' };
+    const activities = [
+      ...(school.history ?? []).map((entry) => ({
+        date: entry.updatedAt ?? entry.lastUpdated,
+        title: 'School profile updated',
+        type: 'update',
+        status: 'completed',
+        description: `Structure: ${entry.currentStructure ?? school.currentStructure}; ${entry.studentCount ?? '—'} students, ${entry.teacherCount ?? '—'} teachers.`,
+      })),
+      ...(progress?.milestones ?? [])
+        .filter((m) => m.status !== 'upcoming')
+        .map((m) => ({
+          date: m.completedAt ?? m.updatedAt ?? m.createdAt,
+          title: m.title,
+          type: 'milestone',
+          status: m.status === 'completed' ? 'completed' : 'in-progress',
+          description: m.description ?? '',
+        })),
+      ...requests.map((r) => ({
+        date: r.updatedAt ?? r.createdAt,
+        title: `${r.requestType} request ${r.status}`,
+        type: 'task',
+        status: requestStatus[r.status] ?? 'pending',
+        description: `${r.quantity} × ${r.requestType}${r.extra && r.extra !== 'none' ? ` — ${r.extra}` : ''}`,
+      })),
+      ...emergencies.map((e) => ({
+        date: e.updatedAt ?? e.createdAt,
+        title: `Emergency request ${e.status}`,
+        type: 'task',
+        status: e.status === 'resolved' ? 'completed' : e.status === 'pending' ? 'pending' : 'in-progress',
+        description: e.resourcesNeeded.join(', '),
+      })),
+    ]
+      .filter((a) => a.date)
+      .sort((a, b) => new Date(b.date) - new Date(a.date))
+      .slice(0, 8);
 
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      try {
-        console.log(`Attempt ${attempt} to generate activities`);
-
-        const prompt = `
-          Generate a JSON array of exactly 4 recent activities. The response must be a valid JSON array and nothing else.
-          School history: ${JSON.stringify(school.history)}
-
-          Required structure for each activity:
-          {
-            "date": "YYYY-MM-DD",
-            "title": "Event title",
-            "type": "milestone|update|training|task",
-            "status": "completed|in-progress|pending",
-            "description": "Detailed description"
-          }
-        `;
-
-        const responseText = await generateText(prompt);
-        console.log('Raw Gemini response:', responseText);
-
-        // Clean response
-        let cleanedResponse = responseText
-          .replace(/```json\n?/g, '')
-          .replace(/```\n?/g, '')
-          .replace(/[\u200B-\u200D\uFEFF]/g, '')
-          .replace(/\*\*/g, '')
-          .replace(/\*/g, '')
-          .replace(/^[^[{]*/, '')
-          .replace(/[^}\]]*$/, '')
-          .trim();
-
-
-        // Validate JSON structure
-        if (!cleanedResponse.startsWith('[') || !cleanedResponse.endsWith(']')) {
-          throw new Error('Invalid JSON array structure');
-        }
-
-        activities = JSON.parse(cleanedResponse);
-
-        // Validate activities array
-        if (!Array.isArray(activities) || activities.length === 0) {
-          throw new Error('Invalid or empty activities array');
-        }
-
-        // Validate each activity object
-        activities = activities.filter(activity => 
-          activity.date && 
-          activity.title && 
-          activity.type && 
-          activity.status && 
-          activity.description &&
-          ['milestone', 'update', 'training', 'task'].includes(activity.type) &&
-          ['completed', 'in-progress', 'pending'].includes(activity.status)
-        );
-
-        if (activities.length > 0) {
-          console.log('Successfully generated activities:', activities);
-          return res.json(activities);
-        }
-
-        throw new Error('No valid activities after filtering');
-      } catch (error) {
-        console.error(`Attempt ${attempt} failed:`, error);
-        lastError = error;
-        
-        // Add delay between retries
-        if (attempt < maxRetries) {
-          await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
-        }
-      }
-    }
-
-    console.error('All attempts failed. Last error:', lastError);
-    return res.status(500).json({ 
-      error: 'Failed to generate activities after multiple attempts',
-      details: lastError.message
-    });
-
+    res.json(activities);
   } catch (error) {
     console.error('Error in getRecentActivity:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const regeneratePlan = async (req, res) => {
+  try {
+    const { schoolId } = req.params;
+    const school = await School.findById(schoolId);
+    if (!school) {
+      return res.status(404).json({ message: 'School not found' });
+    }
+    if (req.user?.role === 'SCHOOL_ADMIN' && String(req.user.schoolId) !== String(school.schoolUDISECode)) {
+      return res.status(403).json({ message: 'You can only update your own school' });
+    }
+
+    const recommendations = await generateRecommendations(school);
+    if (recommendations.length === 0) {
+      return res.status(503).json({ message: 'The AI service is busy. Please try again in a minute.' });
+    }
+    const milestones = await generateMilestones(recommendations);
+
+    const progress = await SchoolProgress.findOneAndUpdate(
+      { schoolId },
+      { metrics: await calculateMetrics(school), recommendations, milestones, lastUpdated: new Date() },
+      { new: true, upsert: true }
+    );
+    res.json(progress);
+  } catch (error) {
+    console.error('Error regenerating plan:', error);
+    res.status(500).json({ message: error.message });
   }
 };

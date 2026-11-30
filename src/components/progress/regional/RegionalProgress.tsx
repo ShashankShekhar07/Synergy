@@ -1,21 +1,28 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Map } from 'lucide-react';
 import { RegionalMetrics } from './metrics/RegionalMetrics';
 import { StateComparisonChart } from './comparison/StateComparisonChart';
 import { RegionalChallenges } from './challenges/RegionalChallenges';
 import { RegionalGoals } from './goals/RegionalGoals';
-import { useRegionalProgress } from '../../../hooks/useRegionalProgress';
-import { LoadingSpinner } from '../../common/LoadingSpinner';
+import { useAvailableStates, useRegionalProgress } from '../../../hooks/useRegionalProgress';
+
+const DEFAULT_STATE = 'Uttar Pradesh';
 
 export function RegionalProgress() {
-  const [selectedState, setSelectedState] = useState('Kerala');
+  const { states, loading: statesLoading } = useAvailableStates();
+  const [selectedState, setSelectedState] = useState(DEFAULT_STATE);
+
+  useEffect(() => {
+    if (states.length === 0) return;
+    const match = states.find((s) => s.name.toLowerCase() === selectedState.toLowerCase());
+    if (!match) setSelectedState(states[0].name);
+  }, [states, selectedState]);
+
   const {
     metrics,
     stateComparison,
     challenges,
     goals,
-    loading,
-    error,
     fetchStateComparison,
     addGoal,
     updateGoal,
@@ -23,7 +30,7 @@ export function RegionalProgress() {
 
   return (
     <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <Map className="h-6 w-6 text-indigo-600" />
           <h2 className="text-xl font-semibold">Regional Progress Dashboard</h2>
@@ -31,44 +38,18 @@ export function RegionalProgress() {
         <select
           value={selectedState}
           onChange={(e) => setSelectedState(e.target.value)}
-          className="px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500"
+          disabled={statesLoading || states.length === 0}
+          className="px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-50"
         >
-          {[
-            'WEST BENGAL',
-            'Uttar Pradesh',
-            'ANDHRA PRADESH',
-            'ARUNACHAL PRADESH',
-            'ASSAM',
-            'BIHAR',
-            'CHHATTISGARH',
-            'GOA',
-            'GUJARAT',
-            'HARYANA',
-            'HIMACHAL PRADESH',
-            'JHARKHAND',
-            'Karnataka',
-            'KERALA',
-            'MADHYA PRADESH',
-            'MAHARASHTRA',
-            'MANIPUR',
-            'MEGHALAYA',
-            'MIZORAM',
-            'NAGALAND',
-            'ODISHA',
-            'PUNJAB',
-            'RAJASTHAN',
-            'SIKKIM',
-            'TAMIL NADU',
-            'TELANGANA',
-            'TRIPURA',
-            
-            'UTTARAKHAND',
-            
-          ].map((state) => (
-            <option key={state} value={state}>
-              {state}
-            </option>
-          ))}
+          {statesLoading || states.length === 0 ? (
+            <option value={selectedState}>{statesLoading ? 'Loading states…' : selectedState}</option>
+          ) : (
+            states.map((state) => (
+              <option key={state.name} value={state.name}>
+                {state.name} ({state.schools} {state.schools === 1 ? 'school' : 'schools'})
+              </option>
+            ))
+          )}
         </select>
       </div>
 
@@ -76,6 +57,8 @@ export function RegionalProgress() {
 
       <StateComparisonChart
         data={stateComparison}
+        availableStates={states}
+        defaultState={selectedState}
         onStateSelect={fetchStateComparison}
       />
 

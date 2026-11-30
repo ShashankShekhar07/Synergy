@@ -21,7 +21,7 @@ export interface FundingSource {
 }
 
 export const financialService = {
-  getBudgetOverview: async (): Promise<BudgetOverview> => {
+  getBudgetOverview: async (): Promise<BudgetOverview | null> => {
     const { data } = await axios.get(`${API_BASE_URL}/budget-overview`);
     return data;
   },

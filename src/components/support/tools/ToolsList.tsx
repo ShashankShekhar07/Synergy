@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ResourcePlanningCalculator } from '../../calculators/ResourcePlanningCalculator';
 import {
   ArrowLeft,
@@ -15,6 +16,7 @@ interface ToolsListProps {
 }
 
 export function ToolsList() {
+  const navigate = useNavigate();
   const [selectedTool, setSelectedTool] = React.useState<string | null>(null);
 
   if (selectedTool === 'resource-calculator') {
@@ -93,7 +95,10 @@ export function ToolsList() {
 
   return (
     <div className="space-y-6">
-      <button className="flex items-center gap-2 text-indigo-600 hover:text-indigo-800">
+      <button
+        onClick={() => navigate('/standardization')}
+        className="flex items-center gap-2 text-indigo-600 hover:text-indigo-800"
+      >
         <ArrowLeft className="h-4 w-4" />
         Back to Overview
       </button>

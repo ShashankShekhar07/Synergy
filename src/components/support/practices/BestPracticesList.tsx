@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Building2, Users, TrendingUp, Clock } from 'lucide-react';
 import { BestPracticeDetails } from './BestPracticeDetails';
 
@@ -79,6 +80,7 @@ const bestPractices = [
 ];
 
 export function BestPracticesList() {
+  const navigate = useNavigate();
   const [selectedPracticeId, setSelectedPracticeId] = useState<string | null>(
     null
   );
@@ -98,7 +100,10 @@ export function BestPracticesList() {
 
   return (
     <div className="space-y-6">
-      <button className="flex items-center gap-2 text-indigo-600 hover:text-indigo-800">
+      <button
+        onClick={() => navigate('/standardization')}
+        className="flex items-center gap-2 text-indigo-600 hover:text-indigo-800"
+      >
         <ArrowLeft className="h-4 w-4" />
         Back to Overview
       </button>

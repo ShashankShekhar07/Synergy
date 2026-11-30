@@ -62,6 +62,13 @@ export interface StateComparison {
   name: string;
   completed: number;
   inProgress: number;
+  pending?: number;
+  schools?: number;
+}
+
+export interface AvailableState {
+  name: string;
+  schools: number;
 }
 
 export interface RegionalChallenge {

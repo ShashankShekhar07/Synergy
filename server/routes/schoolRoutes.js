@@ -4,6 +4,7 @@ import { auth } from '../middleware/auth.js';
 import {
   getAllSchools,
   getSchoolById,
+  getSchoolByUdise,
   addSchool,
   updateSchool,
   deleteSchool,
@@ -15,6 +16,7 @@ const router = express.Router();
 // Get all schools
 // router.get('/', auth, getAllSchools);
 router.get('/', getAllSchools);
+router.get('/udise/:code', getSchoolByUdise);
 
 // Get a school by ID
 // router.get('/:id', auth, getSchoolById);

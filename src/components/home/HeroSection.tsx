@@ -3,38 +3,18 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Search, ArrowRight, School } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
-import axios from 'axios';
 import { toast } from 'react-toastify';
+import { AnalyzeSchoolDialog } from '../school/AnalyzeSchoolDialog';
 
 export function HeroSection() {
   const { user } = useAuth();
-  console.log(user);
   const navigate = useNavigate();
+  const [showAnalyze, setShowAnalyze] = useState(false);
 
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-
-  const handleAnalyze = async (e: any) => {
-    e.preventDefault();
-    setIsAnalyzing(true);
-
-    try {
-      const response = await axios.post(
-        import.meta.env.VITE_BACKEND_LINK + '/api/school/details/insertschool',
-        {
-          schoolID: user?.schoolId,
-        }
-      );
-
-      if (response.data) {
-        toast.success('Data analyzed successfully');
-        navigate("/report", { state: { backendResponse: response.data } });
-      }
-    } catch (error) {
-      toast.error('Failed to analyze school data');
-      console.error('Analysis error:', error);
-    } finally {
-      setIsAnalyzing(false);
-    }
+  const handleAnalyzed = (result: unknown) => {
+    setShowAnalyze(false);
+    toast.success('Data analyzed successfully');
+    navigate('/report', { state: { backendResponse: result } });
   };
 
   return (
@@ -66,40 +46,11 @@ export function HeroSection() {
         <div className="flex flex-col sm:flex-row gap-4 justify-center mb-12">
           {user?.role === 'SCHOOL_ADMIN' && (
             <button
-              onClick={handleAnalyze}
-              disabled={isAnalyzing}
-              className="inline-flex items-center px-8 py-3 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 transition-colors disabled:opacity-75"
+              onClick={() => setShowAnalyze(true)}
+              className="inline-flex items-center px-8 py-3 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 transition-colors"
             >
-              {isAnalyzing ? (
-                <>
-                  <svg
-                    className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    ></circle>
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                    ></path>
-                  </svg>
-                  Analyzing...
-                </>
-              ) : (
-                <>
-                  <School className="mr-2 h-5 w-5" />
-                  Analyze Your School Data
-                </>
-              )}
+              <School className="mr-2 h-5 w-5" />
+              Analyze Your School Data
             </button>
           )}
           <Link
@@ -134,6 +85,15 @@ export function HeroSection() {
           <ArrowRight className="h-6 w-6 text-indigo-200 rotate-90" />
         </motion.div>
       </div>
+
+      {user?.role === 'SCHOOL_ADMIN' && user.schoolId && (
+        <AnalyzeSchoolDialog
+          open={showAnalyze}
+          udise={String(user.schoolId)}
+          onClose={() => setShowAnalyze(false)}
+          onSuccess={handleAnalyzed}
+        />
+      )}
     </div>
   );
 }

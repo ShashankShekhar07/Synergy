@@ -1,8 +1,26 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
-import { Icon } from 'leaflet';
+import { DivIcon } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+
+const STATUS_COLORS: Record<StateData['status'], string> = {
+  completed: '#22c55e',
+  'in-progress': '#eab308',
+  'not-started': '#ef4444',
+};
+
+const statusIcon = (status: StateData['status'], active: boolean) =>
+  new DivIcon({
+    className: '',
+    html: `<div style="position:relative;width:22px;height:22px">
+      <span style="position:absolute;inset:0;border-radius:9999px;background:${STATUS_COLORS[status]};opacity:.35;transform:scale(${active ? 2 : 1.6})"></span>
+      <span style="position:absolute;inset:3px;border-radius:9999px;background:${STATUS_COLORS[status]};border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></span>
+    </div>`,
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+    popupAnchor: [0, -12],
+  });
 
 interface StateData {
   name: string;
@@ -116,6 +134,7 @@ export function ProgressMap() {
                   <Marker
                     key={state.name}
                     position={state.coordinates}
+                    icon={statusIcon(state.status, activeState?.name === state.name)}
                     eventHandlers={{
                       click: () => setActiveState(state),
                     }}
@@ -203,16 +222,11 @@ export function ProgressMap() {
             <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
               <h3 className="font-semibold mb-4">Status Legend</h3>
               <div className="space-y-2">
-                {['completed', 'in-progress', 'pending'].map((status) => (
+                {(['completed', 'in-progress', 'not-started'] as const).map((status) => (
                   <div key={status} className="flex items-center gap-2">
                     <span
-                      className={`w-3 h-3 rounded-full ${
-                        status === 'completed'
-                          ? 'bg-green-500'
-                          : status === 'in-progress'
-                          ? 'bg-yellow-500'
-                          : 'bg-red-500'
-                      }`}
+                      className="w-3 h-3 rounded-full"
+                      style={{ background: STATUS_COLORS[status] }}
                     />
                     <span className="text-sm text-gray-600 capitalize">
                       {status.replace('-', ' ')}
